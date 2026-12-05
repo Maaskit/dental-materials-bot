@@ -1,0 +1,516 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dental Materials</title>
+
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: var(--tg-theme-bg-color, #f4f6f8);
+            color: var(--tg-theme-text-color, #222);
+        }
+
+        .container {
+            max-width: 500px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            margin: 0 0 8px;
+            font-size: 25px;
+        }
+
+        .subtitle {
+            margin: 0 0 24px;
+            color: var(--tg-theme-hint-color, #777);
+            font-size: 14px;
+        }
+
+        .section {
+            margin-bottom: 20px;
+            padding: 18px;
+            background: var(--tg-theme-secondary-bg-color, #fff);
+            border-radius: 14px;
+        }
+
+        .section-title {
+            margin: 0 0 14px;
+            font-size: 17px;
+            font-weight: bold;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        input,
+        select {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 12px;
+            border: 1px solid var(--tg-theme-hint-color, #ccc);
+            border-radius: 9px;
+            background: var(--tg-theme-bg-color, #fff);
+            color: var(--tg-theme-text-color, #222);
+            font-size: 16px;
+        }
+
+        .material {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 13px 0;
+            border-bottom: 1px solid var(--tg-theme-hint-color, #eee);
+        }
+
+        .material:last-child {
+            border-bottom: none;
+        }
+
+        .material-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .material-name {
+            font-size: 15px;
+            font-weight: 600;
+        }
+
+        .material-norm {
+            margin-top: 4px;
+            font-size: 12px;
+            color: var(--tg-theme-hint-color, #777);
+        }
+
+        .counter {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .counter button {
+            width: 34px;
+            height: 34px;
+            border: none;
+            border-radius: 9px;
+            background: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, #fff);
+            font-size: 20px;
+            cursor: pointer;
+        }
+
+        .counter button:active {
+            opacity: 0.7;
+        }
+
+        .quantity {
+            min-width: 55px;
+            text-align: center;
+            font-size: 15px;
+            font-weight: bold;
+        }
+
+        .save-button {
+            width: 100%;
+            min-height: 48px;
+            border: none;
+            border-radius: 11px;
+            background: var(--tg-theme-button-color, #2481cc);
+            color: var(--tg-theme-button-text-color, #fff);
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .save-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .message {
+            display: none;
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 9px;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .message.success {
+            display: block;
+            background: #d9f5df;
+            color: #17652a;
+        }
+
+        .message.error {
+            display: block;
+            background: #ffe1e1;
+            color: #a32121;
+        }
+
+        .empty-message {
+            padding: 12px 0;
+            color: var(--tg-theme-hint-color, #777);
+            font-size: 14px;
+        }
+
+        .loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+    </style>
+</head>
+
+<body>
+<div class="container">
+
+    <h1>Dental Materials</h1>
+    <p class="subtitle">Учёт расхода стоматологических материалов</p>
+
+    <div class="section">
+        <p class="section-title">Информация о приёме</p>
+
+        <label for="patientNumber">Номер пациента</label>
+        <input
+                type="number"
+                id="patientNumber"
+                min="1"
+                step="1"
+                placeholder="Например, 1"
+        >
+
+        <div style="height: 16px;"></div>
+
+        <label for="procedureSelect">Манипуляция</label>
+        <select id="procedureSelect">
+            <option value="">Загрузка...</option>
+        </select>
+    </div>
+
+    <div class="section">
+        <p class="section-title">Расход материалов</p>
+        <div id="materials">
+            <div class="empty-message">Загрузка материалов...</div>
+        </div>
+    </div>
+
+    <button class="save-button" id="saveButton" type="button">
+        Сохранить запись
+    </button>
+
+    <div id="message" class="message"></div>
+
+</div>
+
+<script>
+    const tg = window.Telegram?.WebApp;
+
+    if (tg) {
+        tg.ready();
+        tg.expand();
+    }
+
+    // Передача Telegram initData на сервер.
+    function getTelegramHeaders() {
+        return {
+            "X-Telegram-Init-Data": tg?.initData || ""
+        };
+    }
+
+    const procedureSelect = document.getElementById("procedureSelect");
+    const materialsContainer = document.getElementById("materials");
+    const patientNumberInput = document.getElementById("patientNumber");
+    const saveButton = document.getElementById("saveButton");
+    const messageElement = document.getElementById("message");
+
+    let currentMaterials = [];
+    let quantities = {};
+
+    function showMessage(message, type) {
+        messageElement.textContent = message;
+        messageElement.className = "message " + type;
+    }
+
+    function hideMessage() {
+        messageElement.textContent = "";
+        messageElement.className = "message";
+    }
+
+    function formatQuantity(value) {
+        return Number(value.toFixed(3)).toString();
+    }
+
+    async function loadProcedures() {
+        try {
+            const response = await fetch("/api/procedures", {
+                headers: getTelegramHeaders()
+            });
+
+            if (!response.ok) {
+                throw new Error(
+                    response.status === 401
+                        ? "Не удалось подтвердить авторизацию Telegram."
+                        : "Не удалось загрузить список манипуляций."
+                );
+            }
+
+            const procedures = await response.json();
+
+            procedureSelect.innerHTML = "";
+
+            if (procedures.length === 0) {
+                procedureSelect.innerHTML =
+                    '<option value="">Нет доступных манипуляций</option>';
+                materialsContainer.innerHTML =
+                    '<div class="empty-message">Манипуляции пока не добавлены.</div>';
+                return;
+            }
+
+            procedures.forEach(procedure => {
+                const option = document.createElement("option");
+                option.value = procedure.id;
+                option.textContent = procedure.name;
+                procedureSelect.appendChild(option);
+            });
+
+            await loadMaterials();
+
+        } catch (error) {
+            showMessage(error.message, "error");
+            materialsContainer.innerHTML =
+                '<div class="empty-message">Не удалось загрузить материалы.</div>';
+        }
+    }
+
+    async function loadMaterials() {
+        const procedureId = procedureSelect.value;
+
+        if (!procedureId) {
+            return;
+        }
+
+        hideMessage();
+
+        materialsContainer.innerHTML =
+            '<div class="empty-message">Загрузка материалов...</div>';
+
+        try {
+            const response = await fetch(
+                `/api/procedures/${procedureId}/materials`,
+                {
+                    headers: getTelegramHeaders()
+                }
+            );
+
+            if (!response.ok) {
+                throw new Error(
+                    response.status === 401
+                        ? "Не удалось подтвердить авторизацию Telegram."
+                        : "Не удалось загрузить материалы."
+                );
+            }
+
+            currentMaterials = await response.json();
+
+            quantities = {};
+
+            currentMaterials.forEach(material => {
+                quantities[material.id] = 0;
+            });
+
+            renderMaterials();
+
+        } catch (error) {
+            materialsContainer.innerHTML =
+                '<div class="empty-message">Ошибка загрузки материалов.</div>';
+            showMessage(error.message, "error");
+        }
+    }
+
+    function renderMaterials() {
+        materialsContainer.innerHTML = "";
+
+        if (currentMaterials.length === 0) {
+            materialsContainer.innerHTML =
+                '<div class="empty-message">Для этой манипуляции материалы не заданы.</div>';
+            return;
+        }
+
+        currentMaterials.forEach(material => {
+            const materialElement = document.createElement("div");
+            materialElement.className = "material";
+
+            const info = document.createElement("div");
+            info.className = "material-info";
+
+            const name = document.createElement("div");
+            name.className = "material-name";
+            name.textContent = material.name;
+
+            const norm = document.createElement("div");
+            norm.className = "material-norm";
+            norm.textContent =
+                `Норма: ${formatQuantity(Number(material.normQuantity))} ${material.unit}`;
+
+            info.appendChild(name);
+            info.appendChild(norm);
+
+            const counter = document.createElement("div");
+            counter.className = "counter";
+
+            const minusButton = document.createElement("button");
+            minusButton.type = "button";
+            minusButton.textContent = "−";
+            minusButton.addEventListener("click", () => {
+                changeQuantity(material.id, -1);
+            });
+
+            const quantity = document.createElement("div");
+            quantity.className = "quantity";
+            quantity.id = `quantity-${material.id}`;
+            quantity.textContent = "0";
+
+            const plusButton = document.createElement("button");
+            plusButton.type = "button";
+            plusButton.textContent = "+";
+            plusButton.addEventListener("click", () => {
+                changeQuantity(material.id, 1);
+            });
+
+            counter.appendChild(minusButton);
+            counter.appendChild(quantity);
+            counter.appendChild(plusButton);
+
+            materialElement.appendChild(info);
+            materialElement.appendChild(counter);
+
+            materialsContainer.appendChild(materialElement);
+        });
+    }
+
+    function changeQuantity(materialId, direction) {
+        const material = currentMaterials.find(
+            item => item.id === materialId
+        );
+
+        if (!material) {
+            return;
+        }
+
+        const step = Number(material.normQuantity);
+        const current = quantities[materialId] || 0;
+
+        let newQuantity = current + step * direction;
+
+        if (newQuantity < 0) {
+            newQuantity = 0;
+        }
+
+        quantities[materialId] = Number(newQuantity.toFixed(3));
+
+        const quantityElement = document.getElementById(
+            `quantity-${materialId}`
+        );
+
+        if (quantityElement) {
+            quantityElement.textContent =
+                formatQuantity(quantities[materialId]);
+        }
+    }
+
+    async function saveProcedure() {
+        hideMessage();
+
+        const patientNumber = Number(patientNumberInput.value);
+        const procedureId = Number(procedureSelect.value);
+
+        if (!patientNumber || patientNumber <= 0 ||
+            !Number.isInteger(patientNumber)) {
+            showMessage("Введите корректный номер пациента.", "error");
+            return;
+        }
+
+        if (!procedureId) {
+            showMessage("Выберите манипуляцию.", "error");
+            return;
+        }
+
+        const materials = currentMaterials.map(material => ({
+            materialId: material.id,
+            quantity: quantities[material.id] || 0
+        }));
+
+        const requestBody = {
+            procedureId: procedureId,
+            patientNumber: patientNumber,
+            materials: materials
+        };
+
+        saveButton.disabled = true;
+        saveButton.textContent = "Сохранение...";
+
+        try {
+            const response = await fetch("/api/procedures/records", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    ...getTelegramHeaders()
+                },
+                body: JSON.stringify(requestBody)
+            });
+
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error(
+                        "Не удалось подтвердить авторизацию Telegram. Закройте и заново откройте приложение через бота."
+                    );
+                }
+
+                const errorText = await response.text();
+                throw new Error(
+                    errorText || "Не удалось сохранить запись."
+                );
+            }
+
+            showMessage("Запись успешно сохранена!", "success");
+
+            patientNumberInput.value = "";
+
+            currentMaterials.forEach(material => {
+                quantities[material.id] = 0;
+            });
+
+            renderMaterials();
+
+        } catch (error) {
+            showMessage(error.message, "error");
+        } finally {
+            saveButton.disabled = false;
+            saveButton.textContent = "Сохранить запись";
+        }
+    }
+
+    procedureSelect.addEventListener("change", loadMaterials);
+    saveButton.addEventListener("click", saveProcedure);
+
+    loadProcedures();
+</script>
+
+</body>
+</html>
