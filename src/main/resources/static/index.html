@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -57,8 +56,7 @@
             font-weight: 600;
         }
 
-        input,
-        select {
+        input, select {
             width: 100%;
             min-height: 44px;
             padding: 10px 12px;
@@ -126,7 +124,8 @@
             font-weight: bold;
         }
 
-        .save-button {
+        .save-button,
+        .report-button {
             width: 100%;
             min-height: 48px;
             border: none;
@@ -138,7 +137,8 @@
             cursor: pointer;
         }
 
-        .save-button:disabled {
+        .save-button:disabled,
+        .report-button:disabled {
             opacity: 0.5;
             cursor: not-allowed;
         }
@@ -170,6 +170,36 @@
             font-size: 14px;
         }
 
+        .report-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 13px 0;
+            border-bottom: 1px solid var(--tg-theme-hint-color, #eee);
+        }
+
+        .report-row:last-child {
+            border-bottom: none;
+        }
+
+        .report-material-name {
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .report-quantity {
+            font-size: 15px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .report-date {
+            margin: 0 0 14px;
+            font-size: 13px;
+            color: var(--tg-theme-hint-color, #777);
+        }
+
         .loading {
             opacity: 0.6;
             pointer-events: none;
@@ -183,6 +213,7 @@
     <h1>Dental Materials</h1>
     <p class="subtitle">Учёт расхода стоматологических материалов</p>
 
+    <!-- Создание записи -->
     <div class="section">
         <p class="section-title">Информация о приёме</p>
 
@@ -203,6 +234,7 @@
         </select>
     </div>
 
+    <!-- Материалы -->
     <div class="section">
         <p class="section-title">Расход материалов</p>
         <div id="materials">
@@ -215,6 +247,28 @@
     </button>
 
     <div id="message" class="message"></div>
+
+    <!-- Месячный отчёт -->
+    <div class="section" style="margin-top: 25px;">
+        <p class="section-title">Месячный отчёт</p>
+
+        <label for="reportMonth">Выберите месяц</label>
+        <input type="month" id="reportMonth">
+
+        <div style="height: 14px;"></div>
+
+        <button class="report-button" id="reportButton" type="button">
+            Сформировать отчёт
+        </button>
+
+        <div id="reportMessage" class="message"></div>
+
+        <div id="reportResult" style="margin-top: 15px;">
+            <div class="empty-message">
+                Выберите месяц и нажмите «Сформировать отчёт».
+            </div>
+        </div>
+    </div>
 
 </div>
 
@@ -239,8 +293,18 @@
     const saveButton = document.getElementById("saveButton");
     const messageElement = document.getElementById("message");
 
+    const reportMonthInput = document.getElementById("reportMonth");
+    const reportButton = document.getElementById("reportButton");
+    const reportMessage = document.getElementById("reportMessage");
+    const reportResult = document.getElementById("reportResult");
+
     let currentMaterials = [];
     let quantities = {};
+
+    // Устанавливаем текущий месяц по умолчанию.
+    const now = new Date();
+    reportMonthInput.value =
+        `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     function showMessage(message, type) {
         messageElement.textContent = message;
@@ -252,10 +316,34 @@
         messageElement.className = "message";
     }
 
-    function formatQuantity(value) {
-        return Number(value.toFixed(3)).toString();
+    function showReportMessage(message, type) {
+        reportMessage.textContent = message;
+        reportMessage.className = "message " + type;
     }
 
+    function hideReportMessage() {
+        reportMessage.textContent = "";
+        reportMessage.className = "message";
+    }
+
+    function formatQuantity(value) {
+        return Number(Number(value).toFixed(3)).toString();
+    }
+
+    function formatUnit(unit) {
+        switch (unit) {
+            case "PIECE":
+                return "шт.";
+            case "PAIR":
+                return "пар";
+            case "GRAM":
+                return "г";
+            default:
+                return unit;
+        }
+    }
+
+    // Загрузка манипуляций.
     async function loadProcedures() {
         try {
             const response = await fetch("/api/procedures", {
@@ -277,6 +365,7 @@
             if (procedures.length === 0) {
                 procedureSelect.innerHTML =
                     '<option value="">Нет доступных манипуляций</option>';
+
                 materialsContainer.innerHTML =
                     '<div class="empty-message">Манипуляции пока не добавлены.</div>';
                 return;
@@ -293,11 +382,13 @@
 
         } catch (error) {
             showMessage(error.message, "error");
+
             materialsContainer.innerHTML =
                 '<div class="empty-message">Не удалось загрузить материалы.</div>';
         }
     }
 
+    // Загрузка материалов выбранной манипуляции.
     async function loadMaterials() {
         const procedureId = procedureSelect.value;
 
@@ -327,7 +418,6 @@
             }
 
             currentMaterials = await response.json();
-
             quantities = {};
 
             currentMaterials.forEach(material => {
@@ -339,10 +429,12 @@
         } catch (error) {
             materialsContainer.innerHTML =
                 '<div class="empty-message">Ошибка загрузки материалов.</div>';
+
             showMessage(error.message, "error");
         }
     }
 
+    // Отображение материалов.
     function renderMaterials() {
         materialsContainer.innerHTML = "";
 
@@ -366,7 +458,7 @@
             const norm = document.createElement("div");
             norm.className = "material-norm";
             norm.textContent =
-                `Норма: ${formatQuantity(Number(material.normQuantity))} ${material.unit}`;
+                `Норма: ${formatQuantity(material.normQuantity)} ${formatUnit(material.unit)}`;
 
             info.appendChild(name);
             info.appendChild(norm);
@@ -404,6 +496,7 @@
         });
     }
 
+    // Изменение количества материала.
     function changeQuantity(materialId, direction) {
         const material = currentMaterials.find(
             item => item.id === materialId
@@ -434,6 +527,7 @@
         }
     }
 
+    // Сохранение записи.
     async function saveProcedure() {
         hideMessage();
 
@@ -483,6 +577,7 @@
                 }
 
                 const errorText = await response.text();
+
                 throw new Error(
                     errorText || "Не удалось сохранить запись."
                 );
@@ -506,8 +601,112 @@
         }
     }
 
+    // Формирование месячного отчёта.
+    async function loadMonthlyReport() {
+        hideReportMessage();
+
+        const selectedMonth = reportMonthInput.value;
+
+        if (!selectedMonth) {
+            showReportMessage("Выберите месяц.", "error");
+            return;
+        }
+
+        const [year, month] = selectedMonth.split("-");
+
+        reportButton.disabled = true;
+        reportButton.textContent = "Формирование отчёта...";
+
+        reportResult.innerHTML =
+            '<div class="empty-message">Загрузка отчёта...</div>';
+
+        try {
+            const response = await fetch(
+                `/api/reports/materials?year=${year}&month=${Number(month)}`,
+                {
+                    headers: getTelegramHeaders()
+                }
+            );
+
+            if (!response.ok) {
+                if (response.status === 401) {
+                    throw new Error(
+                        "Не удалось подтвердить авторизацию Telegram. Закройте и заново откройте приложение через бота."
+                    );
+                }
+
+                const errorText = await response.text();
+
+                throw new Error(
+                    errorText || "Не удалось сформировать отчёт."
+                );
+            }
+
+            const report = await response.json();
+
+            renderMonthlyReport(report, year, month);
+
+        } catch (error) {
+            reportResult.innerHTML = "";
+            showReportMessage(error.message, "error");
+        } finally {
+            reportButton.disabled = false;
+            reportButton.textContent = "Сформировать отчёт";
+        }
+    }
+
+    // Отображение результата отчёта.
+    function renderMonthlyReport(report, year, month) {
+        reportResult.innerHTML = "";
+
+        const monthName = new Date(
+            Number(year),
+            Number(month) - 1
+        ).toLocaleDateString("ru-RU", {
+            month: "long",
+            year: "numeric"
+        });
+
+        const dateElement = document.createElement("p");
+        dateElement.className = "report-date";
+        dateElement.textContent =
+            `Общий расход за ${monthName}`;
+
+        reportResult.appendChild(dateElement);
+
+        if (!Array.isArray(report) || report.length === 0) {
+            const emptyElement = document.createElement("div");
+            emptyElement.className = "empty-message";
+            emptyElement.textContent =
+                "За выбранный месяц записей пока нет.";
+
+            reportResult.appendChild(emptyElement);
+            return;
+        }
+
+        report.forEach(item => {
+            const row = document.createElement("div");
+            row.className = "report-row";
+
+            const name = document.createElement("div");
+            name.className = "report-material-name";
+            name.textContent = item.materialName;
+
+            const quantity = document.createElement("div");
+            quantity.className = "report-quantity";
+            quantity.textContent =
+                `${formatQuantity(Number(item.totalQuantity))} ${formatUnit(item.unit)}`;
+
+            row.appendChild(name);
+            row.appendChild(quantity);
+
+            reportResult.appendChild(row);
+        });
+    }
+
     procedureSelect.addEventListener("change", loadMaterials);
     saveButton.addEventListener("click", saveProcedure);
+    reportButton.addEventListener("click", loadMonthlyReport);
 
     loadProcedures();
 </script>
