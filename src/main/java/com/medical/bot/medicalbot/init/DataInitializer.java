@@ -7,12 +7,12 @@ import com.medical.bot.medicalbot.entity.ProcedureMaterial;
 import com.medical.bot.medicalbot.repository.DentalProcedureRepository;
 import com.medical.bot.medicalbot.repository.MaterialRepository;
 import com.medical.bot.medicalbot.repository.ProcedureMaterialRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import java.math.BigDecimal;
-import lombok.RequiredArgsConstructor;
 
+import java.math.BigDecimal;
 
 @Component
 @RequiredArgsConstructor
@@ -25,6 +25,26 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+
+        DentalProcedure hygiene = procedureRepository
+                .findByName("Гигиеническая чистка зубов")
+                .orElseGet(() -> {
+                    DentalProcedure procedure = new DentalProcedure();
+                    procedure.setName("Гигиеническая чистка зубов");
+                    procedure.setActive(true);
+                    return procedureRepository.save(procedure);
+                });
+
+        addMaterial(hygiene, "Маска", "1", MaterialUnit.PIECE);
+        addMaterial(hygiene, "Перчатки", "1", MaterialUnit.PAIR);
+        addMaterial(hygiene, "Слюноотсос", "1", MaterialUnit.PIECE);
+        addMaterial(hygiene, "Салфетка", "1", MaterialUnit.PIECE);
+        addMaterial(hygiene, "Насадка для скейлера", "0.3", MaterialUnit.PIECE);
+
+        // Три отдельные пасты для полировки
+        addMaterial(hygiene, "Паста \"Полир-Паст-Z+F\"", "0.1", MaterialUnit.GRAM);
+        addMaterial(hygiene, "Паста \"Полир-Паст-Z+W\"", "0.1", MaterialUnit.GRAM);
+        addMaterial(hygiene, "Паста \"Полир-Паст-Z\"", "0.1", MaterialUnit.GRAM);
 
         DentalProcedure caries = procedureRepository
                 .findByName("Лечение кариеса")
@@ -71,6 +91,7 @@ public class DataInitializer implements CommandLineRunner {
             String quantity,
             MaterialUnit unit
     ) {
+
         Material material = materialRepository.findByName(name)
                 .orElseGet(() -> {
                     Material newMaterial = new Material();
@@ -82,7 +103,9 @@ public class DataInitializer implements CommandLineRunner {
         boolean alreadyExists = procedureMaterialRepository
                 .findByProcedureId(procedure.getId())
                 .stream()
-                .anyMatch(pm -> pm.getMaterial().getId().equals(material.getId()));
+                .anyMatch(pm ->
+                        pm.getMaterial().getId().equals(material.getId())
+                );
 
         if (!alreadyExists) {
             ProcedureMaterial procedureMaterial = new ProcedureMaterial();
@@ -94,5 +117,6 @@ public class DataInitializer implements CommandLineRunner {
         }
     }
 }
+
 
 
